@@ -310,7 +310,11 @@ namespace UP_Math
                 bool maximize = optimizationInput.SelectedItem.ToString() == "max";
 
                 lastResult = SimplexMethod.Solve(
-                    a, b, signs, c, constant, maximize);
+    a, b, signs, c, constant, maximize);
+
+                // Показываем экран результата
+                ObjectivePanel.Visibility = Visibility.Collapsed;
+                ResultPanel.Visibility = Visibility.Visible;
 
                 ShowResult();
             }
@@ -328,17 +332,14 @@ namespace UP_Math
 
             TextBlock status = new TextBlock
             {
+                Text = lastResult.Message,
                 FontSize = 19,
                 FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 0, 0, 15)
+                Margin = new Thickness(0, 0, 0, 15),
+                Foreground = lastResult.Status == "Optimal"
+                    ? Brushes.Green
+                    : Brushes.DarkRed
             };
-
-            status.Text = lastResult.Message;
-
-            if (lastResult.Status == "Optimal")
-                status.Foreground = Brushes.Green;
-            else
-                status.Foreground = Brushes.DarkRed;
 
             ResultStackPanel.Children.Add(status);
 
@@ -357,6 +358,7 @@ namespace UP_Math
 
             ResultStackPanel.Children.Add(answer);
 
+            // Значения переменных
             for (int i = 0; i < lastResult.Variables.Length; i++)
             {
                 TextBlock variable = new TextBlock
@@ -370,6 +372,7 @@ namespace UP_Math
                 ResultStackPanel.Children.Add(variable);
             }
 
+            // Заголовок таблицы
             TextBlock tableTitle = new TextBlock
             {
                 Text = "Итоговая симплекс-таблица",
@@ -380,26 +383,69 @@ namespace UP_Math
 
             ResultStackPanel.Children.Add(tableTitle);
 
-            if (lastResult.Tableau != null)
+            if (lastResult.Tableau == null)
+                return;
+
+            int rows = lastResult.Tableau.GetLength(0);
+            int columns = lastResult.Tableau.GetLength(1);
+
+            Grid table = new Grid
             {
-                for (int i = 0; i < lastResult.Tableau.GetLength(0); i++)
-                {
-                    string row = "";
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 5, 0, 15)
+            };
 
-                    for (int j = 0; j < lastResult.Tableau.GetLength(1); j++)
+            // Ширина каждого столбца
+            for (int j = 0; j < columns; j++)
+            {
+                table.ColumnDefinitions.Add(
+                    new ColumnDefinition
                     {
-                        row += lastResult.Tableau[i, j].ToString("0.###") + "\t";
-                    }
-
-                    ResultStackPanel.Children.Add(new TextBlock
-                    {
-                        Text = row,
-                        FontFamily = new FontFamily("Consolas"),
-                        FontSize = 14,
-                        Margin = new Thickness(2)
+                        Width = new GridLength(90)
                     });
+            }
+
+            // Высота каждой строки
+            for (int i = 0; i < rows; i++)
+            {
+                table.RowDefinitions.Add(
+                    new RowDefinition
+                    {
+                        Height = new GridLength(35)
+                    });
+            }
+
+            // Заполнение таблицы
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < columns; j++)
+                {
+                    TextBlock cell = new TextBlock
+                    {
+                        Text = lastResult.Tableau[i, j].ToString("0.####"),
+                        FontSize = 14,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    Border border = new Border
+                    {
+                        BorderBrush = Brushes.Gray,
+                        BorderThickness = new Thickness(0.5),
+                        Child = cell,
+                        Background = i == rows - 1
+                            ? Brushes.LightBlue
+                            : Brushes.White
+                    };
+
+                    Grid.SetRow(border, i);
+                    Grid.SetColumn(border, j);
+
+                    table.Children.Add(border);
                 }
             }
+
+            ResultStackPanel.Children.Add(table);
         }
 
         private void ResultBackButton_Click(object sender, RoutedEventArgs e)
