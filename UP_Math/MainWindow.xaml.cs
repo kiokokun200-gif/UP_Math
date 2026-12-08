@@ -37,7 +37,6 @@ namespace UP_Math
             RestrictionsComboBox.SelectedItem = 4;
         }
 
-        // Переход к заполнению ограничений
         private void NextButton_Click(object sender, RoutedEventArgs e)
         {
             variableCount = Convert.ToInt32(VariablesComboBox.SelectedItem);
@@ -49,7 +48,6 @@ namespace UP_Math
             RestrictionsPanel.Visibility = Visibility.Visible;
         }
 
-        // Создание таблицы ограничений
         private void CreateRestrictionsTable()
         {
             RestrictionsGrid.Children.Clear();
@@ -73,8 +71,6 @@ namespace UP_Math
                 RestrictionsGrid.RowDefinitions.Add(
                     new RowDefinition { Height = new GridLength(45) });
             }
-
-            // Заголовки
             for (int j = 0; j < variableCount; j++)
             {
                 AddTextBlock(RestrictionsGrid,
@@ -84,7 +80,6 @@ namespace UP_Math
             AddTextBlock(RestrictionsGrid, "Знак", 0, variableCount);
             AddTextBlock(RestrictionsGrid, "B", 0, variableCount + 1);
 
-            // Строки ограничений
             for (int i = 0; i < restrictionCount; i++)
             {
                 for (int j = 0; j < variableCount; j++)
@@ -130,7 +125,6 @@ namespace UP_Math
             }
         }
 
-        // Создание таблицы целевой функции
         private void CreateObjectiveTable()
         {
             ObjectiveGrid.Children.Clear();
@@ -222,7 +216,6 @@ namespace UP_Math
             grid.Children.Add(block);
         }
 
-        // Переход к целевой функции
         private void ObjectiveButton_Click(object sender, RoutedEventArgs e)
         {
             CreateObjectiveTable();
@@ -243,7 +236,6 @@ namespace UP_Math
             RestrictionsPanel.Visibility = Visibility.Visible;
         }
 
-        // Очистка полей
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
             foreach (TextBox box in restrictionInputs)
@@ -263,7 +255,6 @@ namespace UP_Math
             optimizationInput.SelectedIndex = 0;
         }
 
-        // Получение числового значения из TextBox
         private double ReadNumber(TextBox box)
         {
             double value;
@@ -282,7 +273,6 @@ namespace UP_Math
             return value;
         }
 
-        // Расчет
         private void CalculateButton_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -312,7 +302,6 @@ namespace UP_Math
                 lastResult = SimplexMethod.Solve(
     a, b, signs, c, constant, maximize);
 
-                // Показываем экран результата
                 ObjectivePanel.Visibility = Visibility.Collapsed;
                 ResultPanel.Visibility = Visibility.Visible;
 
@@ -325,7 +314,6 @@ namespace UP_Math
             }
         }
 
-        // Вывод результата
         private void ShowResult()
         {
             ResultStackPanel.Children.Clear();
@@ -358,95 +346,20 @@ namespace UP_Math
 
             ResultStackPanel.Children.Add(answer);
 
-            // Значения переменных
             for (int i = 0; i < lastResult.Variables.Length; i++)
             {
                 TextBlock variable = new TextBlock
                 {
                     Text = "x" + (i + 1) + " = " +
-                           lastResult.Variables[i].ToString("0.####"),
+                           lastResult.Variables[i].ToString("0"),
                     FontSize = 18,
                     Margin = new Thickness(5)
                 };
 
                 ResultStackPanel.Children.Add(variable);
             }
-
-            // Заголовок таблицы
-            TextBlock tableTitle = new TextBlock
-            {
-                Text = "Итоговая симплекс-таблица",
-                FontSize = 18,
-                FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 20, 0, 10)
-            };
-
-            ResultStackPanel.Children.Add(tableTitle);
-
-            if (lastResult.Tableau == null)
-                return;
-
-            int rows = lastResult.Tableau.GetLength(0);
-            int columns = lastResult.Tableau.GetLength(1);
-
-            Grid table = new Grid
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 5, 0, 15)
-            };
-
-            // Ширина каждого столбца
-            for (int j = 0; j < columns; j++)
-            {
-                table.ColumnDefinitions.Add(
-                    new ColumnDefinition
-                    {
-                        Width = new GridLength(90)
-                    });
-            }
-
-            // Высота каждой строки
-            for (int i = 0; i < rows; i++)
-            {
-                table.RowDefinitions.Add(
-                    new RowDefinition
-                    {
-                        Height = new GridLength(35)
-                    });
-            }
-
-            // Заполнение таблицы
-            for (int i = 0; i < rows; i++)
-            {
-                for (int j = 0; j < columns; j++)
-                {
-                    TextBlock cell = new TextBlock
-                    {
-                        Text = lastResult.Tableau[i, j].ToString("0.####"),
-                        FontSize = 14,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-
-                    Border border = new Border
-                    {
-                        BorderBrush = Brushes.Gray,
-                        BorderThickness = new Thickness(0.5),
-                        Child = cell,
-                        Background = i == rows - 1
-                            ? Brushes.LightBlue
-                            : Brushes.White
-                    };
-
-                    Grid.SetRow(border, i);
-                    Grid.SetColumn(border, j);
-
-                    table.Children.Add(border);
-                }
-            }
-
-            ResultStackPanel.Children.Add(table);
         }
+
 
         private void ResultBackButton_Click(object sender, RoutedEventArgs e)
         {
@@ -460,7 +373,6 @@ namespace UP_Math
             StartPanel.Visibility = Visibility.Visible;
         }
 
-        // Импорт из Excel
         private void ImportButton_Click(object sender, RoutedEventArgs e)
         {
             OpenFileDialog dialog = new OpenFileDialog
@@ -526,7 +438,6 @@ namespace UP_Math
             }
         }
 
-        // Экспорт в Excel
         private void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             SaveFileDialog dialog = new SaveFileDialog

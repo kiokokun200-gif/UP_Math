@@ -8,7 +8,6 @@
         Title="MainWindow" Height="450" Width="800">
     <Grid Margin="20">
 
-        <!-- Первый этап: выбор размеров задачи -->
         <Grid x:Name="StartPanel">
             <StackPanel Width="400"
                         VerticalAlignment="Center"
@@ -51,7 +50,6 @@
             </StackPanel>
         </Grid>
 
-        <!-- Второй этап: ввод ограничений -->
         <Grid x:Name="RestrictionsPanel"
               Visibility="Collapsed">
 
@@ -108,7 +106,6 @@
 
         </Grid>
 
-        <!-- Третий этап: целевая функция -->
         <Grid x:Name="ObjectivePanel"
               Visibility="Collapsed">
 
@@ -160,8 +157,6 @@
             </StackPanel>
 
         </Grid>
-
-        <!-- Четвертый этап: результат -->
         <Grid x:Name="ResultPanel"
               Visibility="Collapsed">
 

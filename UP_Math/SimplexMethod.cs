@@ -9,12 +9,11 @@ namespace UP_Math
         public string Message { get; set; }
         public double[] Variables { get; set; }
         public double Objective { get; set; }
-        public double[,] Tableau { get; set; }
     }
 
     public static class SimplexMethod
     {
-        private const double EPS = 0.00000001;
+        private const double EPS = 1e-7;
 
         private class Constraint
         {
@@ -23,7 +22,133 @@ namespace UP_Math
             public string Sign;
         }
 
+        // Главный метод: решает задачу в ЦЕЛЫХ числах (метод ветвей и границ)
         public static SimplexResult Solve(
+            double[,] inputA,
+            double[] inputB,
+            string[] inputSigns,
+            double[] inputC,
+            double constant,
+            bool maximize)
+        {
+            // Сначала проверяем непрерывное решение (релаксацию)
+            SimplexResult rootResult = SolveRelaxed(inputA, inputB, inputSigns, inputC, constant, maximize);
+
+            if (rootResult.Status != "Optimal")
+                return rootResult;
+
+            double bestObjective = maximize ? double.NegativeInfinity : double.PositiveInfinity;
+            double[] bestVariables = null;
+
+            // Очередь подзадач для ветвления
+            Queue<(double[,] A, double[] B, string[] Signs)> queue = new Queue<(double[,], double[], string[])>();
+            queue.Enqueue((inputA, inputB, inputSigns));
+
+            int maxNodes = 5000; // Защита от зависания на сложных задачах
+            int processedNodes = 0;
+
+            while (queue.Count > 0 && processedNodes < maxNodes)
+            {
+                processedNodes++;
+                var current = queue.Dequeue();
+
+                SimplexResult res = SolveRelaxed(current.A, current.B, current.Signs, inputC, constant, maximize);
+
+                // Если ветвь несовместна — отсекаем
+                if (res.Status != "Optimal")
+                    continue;
+
+                // Отсечение по рекорду (если текущий оптимум не лучше уже найденного целого)
+                if (maximize && res.Objective <= bestObjective + EPS)
+                    continue;
+                if (!maximize && res.Objective >= bestObjective - EPS)
+                    continue;
+
+                // Ищем первую дробную переменную
+                int fractionalIndex = -1;
+                for (int j = 0; j < res.Variables.Length; j++)
+                {
+                    if (Math.Abs(res.Variables[j] - Math.Round(res.Variables[j])) > EPS)
+                    {
+                        fractionalIndex = j;
+                        break;
+                    }
+                }
+
+                // Все переменные целые — обновляем рекорд!
+                if (fractionalIndex == -1)
+                {
+                    bestObjective = res.Objective;
+                    bestVariables = new double[res.Variables.Length];
+                    for (int j = 0; j < res.Variables.Length; j++)
+                        bestVariables[j] = Math.Round(res.Variables[j]);
+                }
+                else
+                {
+                    // Ветвимся по дробной переменной x_k
+                    double val = res.Variables[fractionalIndex];
+                    double floorVal = Math.Floor(val);
+                    double ceilVal = Math.Ceiling(val);
+
+                    // Ветвь 1: x_k <= floorVal
+                    queue.Enqueue(AddConstraint(current.A, current.B, current.Signs, fractionalIndex, "<=", floorVal));
+
+                    // Ветвь 2: x_k >= ceilVal
+                    queue.Enqueue(AddConstraint(current.A, current.B, current.Signs, fractionalIndex, ">=", ceilVal));
+                }
+            }
+
+            if (bestVariables == null)
+            {
+                return Error("Целочисленное решение не найдено.");
+            }
+
+            double finalObjective = constant;
+            for (int j = 0; j < inputC.Length; j++)
+                finalObjective += inputC[j] * bestVariables[j];
+
+            return new SimplexResult
+            {
+                Status = "Optimal",
+                Message = "Оптимальное целочисленное решение найдено.",
+                Variables = bestVariables,
+                Objective = Math.Round(finalObjective, 6)
+            };
+        }
+
+        private static (double[,], double[], string[]) AddConstraint(
+            double[,] oldA,
+            double[] oldB,
+            string[] oldSigns,
+            int varIndex,
+            string sign,
+            double rhs)
+        {
+            int m = oldB.Length;
+            int n = oldA.GetLength(1);
+
+            double[,] newA = new double[m + 1, n];
+            double[] newB = new double[m + 1];
+            string[] newSigns = new string[m + 1];
+
+            for (int i = 0; i < m; i++)
+            {
+                for (int j = 0; j < n; j++)
+                    newA[i, j] = oldA[i, j];
+
+                newB[i] = oldB[i];
+                newSigns[i] = oldSigns[i];
+            }
+
+            newA[m, varIndex] = 1.0;
+            newB[m] = rhs;
+            newSigns[m] = sign;
+
+            return (newA, newB, newSigns);
+        }
+
+        // Базовый двухфазный симплекс-метод
+        private static SimplexResult SolveRelaxed(
             double[,] inputA,
             double[] inputB,
             string[] inputSigns,
@@ -36,12 +161,9 @@ namespace UP_Math
 
             List<Constraint> constraints = new List<Constraint>();
 
-            // Подготовка ограничений
             for (int i = 0; i < m; i++)
             {
-                Constraint constraint = new Constraint();
-
-                constraint.A = new double[n];
+                Constraint constraint = new Constraint { A = new double[n] };
 
                 for (int j = 0; j < n; j++)
                     constraint.A[j] = inputA[i, j];
@@ -49,12 +171,9 @@ namespace UP_Math
                 constraint.B = inputB[i];
                 constraint.Sign = inputSigns[i];
 
-                // Если правая часть отрицательная,
-                // умножаем всё ограничение на -1
                 if (constraint.B < 0)
                 {
                     constraint.B *= -1;
-
                     for (int j = 0; j < n; j++)
                         constraint.A[j] *= -1;
 
@@ -74,26 +193,19 @@ namespace UP_Math
             {
                 if (constraint.Sign == "<=")
                     extraCount++;
-
                 else if (constraint.Sign == ">=")
                 {
                     extraCount++;
                     artificialCount++;
                 }
                 else if (constraint.Sign == "=")
-                {
                     artificialCount++;
-                }
                 else
-                {
                     throw new Exception("Неизвестный знак ограничения.");
-                }
             }
 
             int totalVariables = n + extraCount + artificialCount;
-
             double[,] table = new double[m + 1, totalVariables + 1];
-
             int[] basis = new int[m];
             bool[] artificial = new bool[totalVariables];
 
@@ -112,9 +224,7 @@ namespace UP_Math
                 if (constraint.Sign == "<=")
                 {
                     table[i, nextExtra] = 1;
-
-                    basis[i] = nextExtra;
-                    nextExtra++;
+                    basis[i] = nextExtra++;
                 }
                 else if (constraint.Sign == ">=")
                 {
@@ -122,25 +232,18 @@ namespace UP_Math
                     nextExtra++;
 
                     table[i, nextArtificial] = 1;
-
                     basis[i] = nextArtificial;
-                    artificial[nextArtificial] = true;
-
-                    nextArtificial++;
+                    artificial[nextArtificial++] = true;
                 }
                 else
                 {
                     table[i, nextArtificial] = 1;
-
                     basis[i] = nextArtificial;
-                    artificial[nextArtificial] = true;
-
-                    nextArtificial++;
+                    artificial[nextArtificial++] = true;
                 }
             }
 
             double[] phaseOneC = new double[totalVariables];
-
             for (int j = 0; j < totalVariables; j++)
             {
                 if (artificial[j])
@@ -150,36 +253,25 @@ namespace UP_Math
             SetObjective(table, basis, phaseOneC, m, totalVariables);
 
             if (!RunSimplex(table, basis, m, totalVariables))
-            {
                 return Error("Задача не имеет допустимого решения.");
-            }
 
-            double phaseOneValue = table[m, totalVariables];
-
-            if (phaseOneValue < -EPS)
-            {
-                return Error("Система ограничений несовместна. Допустимого решения нет.");
-            }
+            if (table[m, totalVariables] < -EPS)
+                return Error("Система ограничений несовместна.");
 
             for (int i = 0; i < m; i++)
             {
                 if (artificial[basis[i]])
                 {
                     int column = -1;
-
                     for (int j = 0; j < totalVariables; j++)
                     {
-                        if (!artificial[j] &&
-                            Math.Abs(table[i, j]) > EPS)
+                        if (!artificial[j] && Math.Abs(table[i, j]) > EPS)
                         {
                             bool alreadyUsed = false;
-
                             for (int k = 0; k < m; k++)
                             {
-                                if (basis[k] == j)
-                                    alreadyUsed = true;
+                                if (basis[k] == j) alreadyUsed = true;
                             }
-
                             if (!alreadyUsed)
                             {
                                 column = j;
@@ -194,7 +286,6 @@ namespace UP_Math
                     }
                     else
                     {
-                        // Нулевая избыточная строка
                         if (Math.Abs(table[i, totalVariables]) > EPS)
                             return Error("Задача не имеет допустимого решения.");
 
@@ -207,7 +298,6 @@ namespace UP_Math
             }
 
             List<int> activeRows = new List<int>();
-
             for (int i = 0; i < m; i++)
             {
                 if (basis[i] != -1)
@@ -215,16 +305,12 @@ namespace UP_Math
             }
 
             int activeCount = activeRows.Count;
-
-            double[,] newTable =
-                new double[activeCount + 1, totalVariables + 1];
-
+            double[,] newTable = new double[activeCount + 1, totalVariables + 1];
             int[] newBasis = new int[activeCount];
 
             for (int i = 0; i < activeCount; i++)
             {
                 int oldRow = activeRows[i];
-
                 for (int j = 0; j <= totalVariables; j++)
                     newTable[i, j] = table[oldRow, j];
 
@@ -235,34 +321,25 @@ namespace UP_Math
             basis = newBasis;
             m = activeCount;
 
-            // Формируем целевую функцию второй фазы
             double[] phaseTwoC = new double[totalVariables];
-
             for (int j = 0; j < n; j++)
-            {
                 phaseTwoC[j] = maximize ? inputC[j] : -inputC[j];
-            }
 
             SetObjective(table, basis, phaseTwoC, m, totalVariables);
 
-            if (!RunSimplex(table, basis, m, totalVariables))
-            {
+            // Передаем artificial, чтобы искусственные переменные не возвращались на 2-й фазе
+            if (!RunSimplex(table, basis, m, totalVariables, artificial))
                 return Error("Целевая функция не ограничена.");
-            }
 
-            // Получение значений переменных
             double[] answer = new double[n];
-
             for (int i = 0; i < m; i++)
             {
                 int variable = basis[i];
-
                 if (variable >= 0 && variable < n)
                     answer[variable] = table[i, totalVariables];
             }
 
             double objective = constant;
-
             for (int j = 0; j < n; j++)
                 objective += inputC[j] * answer[j];
 
@@ -271,29 +348,20 @@ namespace UP_Math
                 Status = "Optimal",
                 Message = "Оптимальное решение найдено.",
                 Variables = answer,
-                Objective = objective,
-                Tableau = table
+                Objective = objective
             };
         }
 
-        // Формирование строки целевой функции
-        private static void SetObjective(
-            double[,] table,
-            int[] basis,
-            double[] c,
-            int m,
-            int totalVariables)
+        private static void SetObjective(double[,] table, int[] basis, double[] c, int m, int totalVariables)
         {
             for (int j = 0; j < totalVariables; j++)
                 table[m, j] = -c[j];
 
             table[m, totalVariables] = 0;
 
-            // Приведение строки цели к текущему базису
             for (int i = 0; i < m; i++)
             {
                 double cb = c[basis[i]];
-
                 if (Math.Abs(cb) > EPS)
                 {
                     for (int j = 0; j <= totalVariables; j++)
@@ -302,12 +370,12 @@ namespace UP_Math
             }
         }
 
-        // Выполнение симплекс-итераций
         private static bool RunSimplex(
             double[,] table,
             int[] basis,
             int m,
-            int totalVariables)
+            int totalVariables,
+            bool[] forbiddenColumns = null)
         {
             int iteration = 0;
             int maxIterations = 10000;
@@ -315,12 +383,13 @@ namespace UP_Math
             while (iteration < maxIterations)
             {
                 iteration++;
-
-                // Выбор разрешающего столбца
                 int pivotColumn = -1;
 
                 for (int j = 0; j < totalVariables; j++)
                 {
+                    if (forbiddenColumns != null && forbiddenColumns[j])
+                        continue;
+
                     if (table[m, j] < -EPS)
                     {
                         pivotColumn = j;
@@ -328,23 +397,18 @@ namespace UP_Math
                     }
                 }
 
-                // Оптимум найден
                 if (pivotColumn == -1)
                     return true;
 
-                // Выбор разрешающей строки
                 int pivotRow = -1;
                 double minRatio = double.MaxValue;
 
                 for (int i = 0; i < m; i++)
                 {
                     double coefficient = table[i, pivotColumn];
-
                     if (coefficient > EPS)
                     {
-                        double ratio =
-                            table[i, totalVariables] / coefficient;
-
+                        double ratio = table[i, totalVariables] / coefficient;
                         if (ratio < minRatio - EPS)
                         {
                             minRatio = ratio;
@@ -353,40 +417,27 @@ namespace UP_Math
                     }
                 }
 
-                // Нет разрешающей строки — функция не ограничена
                 if (pivotRow == -1)
                     return false;
 
-                Pivot(table, basis, pivotRow, pivotColumn,
-                      m, totalVariables);
+                Pivot(table, basis, pivotRow, pivotColumn, m, totalVariables);
             }
 
             throw new Exception("Превышено максимальное количество итераций.");
         }
 
-        // Пересчет симплекс-таблицы
-        private static void Pivot(
-            double[,] table,
-            int[] basis,
-            int pivotRow,
-            int pivotColumn,
-            int m,
-            int totalVariables)
+        private static void Pivot(double[,] table, int[] basis, int pivotRow, int pivotColumn, int m, int totalVariables)
         {
             double pivotElement = table[pivotRow, pivotColumn];
 
-            // Делим разрешающую строку
             for (int j = 0; j <= totalVariables; j++)
                 table[pivotRow, j] /= pivotElement;
 
-            // Обнуляем разрешающий столбец
             for (int i = 0; i <= m; i++)
             {
-                if (i == pivotRow)
-                    continue;
+                if (i == pivotRow) continue;
 
                 double coefficient = table[i, pivotColumn];
-
                 for (int j = 0; j <= totalVariables; j++)
                     table[i, j] -= coefficient * table[pivotRow, j];
             }
